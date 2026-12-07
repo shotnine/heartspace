@@ -6,7 +6,9 @@
   "iconURL": "https://raw.githubusercontent.com/shotnine/heartspace/main/Support/AppIcon.png",
   "website": "https://github.com/shotnine/heartspace",
   "tintColor": "#6BD99E",
-  "featuredApps": ["com.shotnine.heartspace"],
+  "featuredApps": [
+    "com.shotnine.heartspace"
+  ],
   "apps": [
     {
       "name": "HeartSpace",
@@ -18,7 +20,17 @@
       "tintColor": "#6BD99E",
       "category": "lifestyle",
       "screenshots": [],
-      "versions": [],
+      "versions": [
+        {
+          "version": "1.4.1",
+          "buildVersion": "8",
+          "date": "2026-12-06",
+          "localizedDescription": "- First public release.\n- Guided heart meditation focused on self-acceptance, written live by an on-device AI model.\n- Natural neural voice (Kokoro) with soft voices; iOS voice as backup.\n- Talk back by voice or text, optionally while the guide is speaking.\n- Sessions saved with a timed transcript; the player follows along and tapping a line jumps there.\n- Guide instructions can be pasted or imported from a text file (Settings › Guide instructions).",
+          "downloadURL": "https://github.com/shotnine/heartspace/releases/download/v1.4.1/HeartSpace-1.4.1.ipa",
+          "size": 36684609,
+          "minOSVersion": "17.0"
+        }
+      ],
       "appPermissions": {
         "entitlements": [],
         "privacy": {
@@ -29,5 +41,16 @@
       }
     }
   ],
-  "news": []
+  "news": [
+    {
+      "title": "HeartSpace 1.4.1",
+      "identifier": "release-1.4.1",
+      "caption": "First public release.",
+      "date": "2026-12-06",
+      "tintColor": "#6BD99E",
+      "appID": "com.shotnine.heartspace",
+      "notify": true,
+      "url": "https://github.com/shotnine/heartspace/releases/tag/v1.4.1"
+    }
+  ]
 }
