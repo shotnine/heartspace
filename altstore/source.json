@@ -22,6 +22,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.5.1",
+          "buildVersion": "10",
+          "date": "2026-12-06",
+          "localizedDescription": "- Model download is faster (4 pieces in parallel), keeps going in the background, and resumes where it left off after a pause, failure, or closing the app. Shows speed and time left.\n- Fix: a possible crash when starting a session if iOS reports no valid microphone input.\n- New Settings › Diagnostics: an on-device log of the app's steps (no session content) to help trace any crash. Copy it from there if something goes wrong.",
+          "downloadURL": "https://github.com/shotnine/heartspace/releases/download/v1.5.1/HeartSpace-1.5.1.ipa",
+          "size": 37023506,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.5.0",
           "buildVersion": "9",
           "date": "2026-12-06",
@@ -51,6 +60,16 @@
     }
   ],
   "news": [
+    {
+      "title": "HeartSpace 1.5.1",
+      "identifier": "release-1.5.1",
+      "caption": "Model download is faster (4 pieces in parallel), keeps going in the background, and resumes where it left off after a pa",
+      "date": "2026-12-06",
+      "tintColor": "#6BD99E",
+      "appID": "com.shotnine.heartspace",
+      "notify": true,
+      "url": "https://github.com/shotnine/heartspace/releases/tag/v1.5.1"
+    },
     {
       "title": "HeartSpace 1.5.0",
       "identifier": "release-1.5.0",
