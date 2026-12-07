@@ -48,6 +48,7 @@ struct SettingsView: View {
                     Toggle("Save audio by default", isOn: $store.saveAudio)
                     Toggle("Save transcript by default", isOn: $store.saveTranscripts)
                     Toggle("Show transcript while the guide speaks", isOn: $store.showLiveTranscript)
+                    NavigationLink("Diagnostics") { DiagnosticsView() }
                 } header: { Text("Saving & privacy") } footer: {
                     Text("Everything stays on this iPhone: the model, your words, and recordings. HeartSpace connects to the internet only to download the AI model and the natural voice, when you ask it to. Your sessions never leave the phone, and its files are excluded from iCloud backup.")
                 }
@@ -114,24 +115,43 @@ struct SettingsView: View {
                 Text("Downloading \(ModelDownloader.name)…")
                 ProgressView(value: p)
                 HStack {
-                    Text("\(Int(p * 100))% of \(ModelDownloader.sizeText). Keep HeartSpace open.").font(.caption).foregroundStyle(.secondary)
+                    Text(downloadDetail(p)).font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Cancel", role: .destructive) { downloader.cancel() }.font(.caption)
+                    Button("Pause") { downloader.pause() }.font(.caption)
                 }
+                Text("Keeps going in the background, and resumes where it left off if interrupted.")
+                    .font(.caption2).foregroundStyle(.tertiary)
             }
         } else if !downloader.isInstalled {
             Button {
                 downloader.start()
             } label: {
                 VStack(alignment: .leading) {
-                    Label("Download recommended model", systemImage: "arrow.down.circle")
+                    if let part = downloader.partial {
+                        Label("Resume download (\(Int(part * 100))% done)", systemImage: "arrow.down.circle")
+                    } else {
+                        Label("Download recommended model", systemImage: "arrow.down.circle")
+                    }
                     Text("\(ModelDownloader.name) · \(ModelDownloader.sizeText) · from Hugging Face").font(.caption).foregroundStyle(.secondary)
                 }
+            }
+            if downloader.partial != nil {
+                Button("Discard partial download", role: .destructive) { downloader.discard() }.font(.caption)
             }
         }
         if let e = downloader.error {
             Text(e).font(.caption).foregroundStyle(.red)
         }
+    }
+
+    private func downloadDetail(_ p: Double) -> String {
+        var t = "\(Int(p * 100))% of \(ModelDownloader.sizeText)"
+        if downloader.speed > 0 {
+            t += String(format: " · %.1f MB/s", downloader.speed / 1_000_000)
+            let remaining = (1 - p) * 2_019_377_696 / downloader.speed
+            if remaining.isFinite, remaining > 0 { t += " · \(Int(remaining / 60) + 1) min left" }
+        }
+        return t
     }
 
     private var desiresSection: some View {
@@ -289,5 +309,26 @@ struct GuideEditor: View {
                 Text("{DESIRES} is replaced with your list. [pause] becomes silence.")
                     .font(.caption).foregroundStyle(.secondary).padding(8)
             }
+    }
+}
+
+/// Shows the on-device diagnostics log (app steps and errors, no session content).
+struct DiagnosticsView: View {
+    @State private var text = Diag.read()
+    var body: some View {
+        ScrollView {
+            Text(text.isEmpty ? "Nothing logged yet." : text)
+                .font(.caption2.monospaced())
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+        }
+        .navigationTitle("Diagnostics")
+        .toolbar {
+            Menu {
+                Button { UIPasteboard.general.string = text } label: { Label("Copy log", systemImage: "doc.on.doc") }
+                Button(role: .destructive) { Diag.clear(); text = "" } label: { Label("Clear log", systemImage: "trash") }
+            } label: { Image(systemName: "ellipsis.circle") }
+        }
     }
 }

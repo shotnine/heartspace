@@ -86,9 +86,16 @@ final class AudioService: NSObject {
         mixer.removeTap(onBus: 0)
         let rec = recorder
         let feed = recognitionFeed
-        input.installTap(onBus: 0, bufferSize: 2048, format: nil) { buf, _ in
-            feed.append(buf)
-            rec.micInput(buf)
+        // An invalid input format (no mic route yet) makes installTap throw an exception and crash.
+        let fmt = input.outputFormat(forBus: 0)
+        Diag.log("audio: input \(fmt.sampleRate) Hz × \(fmt.channelCount)")
+        if fmt.sampleRate > 0, fmt.channelCount > 0 {
+            input.installTap(onBus: 0, bufferSize: 2048, format: fmt) { buf, _ in
+                feed.append(buf)
+                rec.micInput(buf)
+            }
+        } else {
+            Diag.log("audio: no valid microphone input, listening disabled")
         }
         mixer.installTap(onBus: 0, bufferSize: 2048, format: nil) { buf, _ in
             rec.outputInput(buf)
@@ -117,15 +124,21 @@ final class AudioService: NSObject {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
         try session.setActive(true)
+        Diag.log("audio: start (listen while speaking: \(listenWhileSpeaking))")
         if engine.isRunning { engine.stop() }
-        // Echo cancellation lets the mic ignore the guide's voice.
-        try? engine.inputNode.setVoiceProcessingEnabled(listenWhileSpeaking)
+        // Echo cancellation lets the mic ignore the guide's voice. Only touch it when it changes.
+        if engine.inputNode.isVoiceProcessingEnabled != listenWhileSpeaking {
+            do { try engine.inputNode.setVoiceProcessingEnabled(listenWhileSpeaking) } catch {
+                Diag.log("audio: voice processing failed: \(error.localizedDescription)")
+            }
+        }
         connectPlayer() // connect after the session is configured, so the output format is current
         installTaps()
         engine.prepare()
         if !engine.isRunning { try engine.start() }
         player.play()
         running = true
+        Diag.log("audio: engine running")
         usedFallback = false
     }
 
@@ -138,7 +151,8 @@ final class AudioService: NSObject {
         engine.inputNode.removeTap(onBus: 0)
         engine.mainMixerNode.removeTap(onBus: 0)
         engine.stop()
-        try? engine.inputNode.setVoiceProcessingEnabled(false)
+        if engine.inputNode.isVoiceProcessingEnabled { try? engine.inputNode.setVoiceProcessingEnabled(false) }
+        Diag.log("audio: stopped")
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 

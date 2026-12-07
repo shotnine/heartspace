@@ -186,12 +186,16 @@ final class SessionModel {
             return
         }
         do {
+            Diag.log("session: loading model \(modelURL.lastPathComponent)")
             try await engine.load(path: modelURL.path)
+            Diag.log("session: model loaded")
             applyVoiceSettings()
             await prepareVoice()
             try audio.start()
             try audio.beginRecording(to: store.newSessionURL())
+            Diag.log("session: started")
         } catch {
+            Diag.log("session: failed to start: \(error.localizedDescription)")
             self.error = error.localizedDescription
             phase = .idle
             return
@@ -336,7 +340,9 @@ final class SessionModel {
     /// Loads the natural voice up front so the first sentence isn't delayed.
     private func prepareVoice() async {
         guard let v = audio.neuralVoice else { return }
+        Diag.log("session: preparing voice \(v)")
         await NeuralVoice.shared.prepare(voice: v)
+        Diag.log("session: voice \(NeuralVoice.shared.state == .ready ? "ready" : "unavailable, using iOS voice")")
         if NeuralVoice.shared.state != .ready { audio.neuralVoice = nil } // fall back to the iOS voice
     }
 

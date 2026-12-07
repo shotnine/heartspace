@@ -3,8 +3,24 @@ import SwiftUI
 
 @main
 struct HeartSpaceApp: App {
+    @UIApplicationDelegateAdaptor private var appDelegate: AppDelegate
+
+    init() {
+        Diag.launch()
+    }
+
     var body: some Scene {
         WindowGroup { RootView() }
+    }
+}
+
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    /// iOS wakes the app when the background model download has news.
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        Diag.log("background download events")
+        ModelDownloader.shared.backgroundCompletion = completionHandler
+        ModelDownloader.shared.reconnect()
     }
 }
 
@@ -29,7 +45,9 @@ struct RootView: View {
         }
         .task {
             if store.faceIDLock { unlock() }
+            Diag.log("ui ready")
             await Task.detached { AudioService.recoverInterruptedSessions() }.value
+            ModelDownloader.shared.reconnect()
         }
     }
 
