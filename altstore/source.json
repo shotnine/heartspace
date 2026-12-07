@@ -22,6 +22,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.5.0",
+          "buildVersion": "9",
+          "date": "2026-12-06",
+          "localizedDescription": "- Live transcript: the guide's words appear as they're spoken (on by default; toggle in the toolbar or Settings).\n- Larger, multi-line message box with a send button.\n- Tap the heart during a session to pause or resume (the model, voice, listening and recording all pause), talk now, or end.\n- Choose whether to save audio and/or the transcript: defaults in Settings › Saving & privacy, and per session from the ⋯ menu.\n- Export transcripts from the player, the sessions list, or mid-session. Transcript-only sessions now appear in the list.",
+          "downloadURL": "https://github.com/shotnine/heartspace/releases/download/v1.5.0/HeartSpace-1.5.0.ipa",
+          "size": 36902929,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.4.1",
           "buildVersion": "8",
           "date": "2026-12-06",
@@ -42,6 +51,16 @@
     }
   ],
   "news": [
+    {
+      "title": "HeartSpace 1.5.0",
+      "identifier": "release-1.5.0",
+      "caption": "Live transcript: the guide's words appear as they're spoken (on by default; toggle in the toolbar or Settings).",
+      "date": "2026-12-06",
+      "tintColor": "#6BD99E",
+      "appID": "com.shotnine.heartspace",
+      "notify": true,
+      "url": "https://github.com/shotnine/heartspace/releases/tag/v1.5.0"
+    },
     {
       "title": "HeartSpace 1.4.1",
       "identifier": "release-1.4.1",
