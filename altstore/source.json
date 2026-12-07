@@ -1,0 +1,33 @@
+{
+  "name": "HeartSpace",
+  "identifier": "com.shotnine.heartspace.source",
+  "subtitle": "On-device guided heart meditation",
+  "description": "HeartSpace is a private, self-acceptance heart meditation for iPhone. A local AI model writes the guidance as it goes, a natural on-device voice speaks it, and you can talk back. Sessions are saved with a timed transcript. Everything stays on your iPhone.",
+  "iconURL": "https://raw.githubusercontent.com/shotnine/heartspace/main/Support/AppIcon.png",
+  "website": "https://github.com/shotnine/heartspace",
+  "tintColor": "#6BD99E",
+  "featuredApps": ["com.shotnine.heartspace"],
+  "apps": [
+    {
+      "name": "HeartSpace",
+      "bundleIdentifier": "com.shotnine.heartspace",
+      "developerName": "shotnine",
+      "subtitle": "On-device guided heart meditation",
+      "localizedDescription": "A gentle, guided heart chakra meditation focused on self-acceptance, written live by an AI model that runs entirely on your iPhone.\n\n• Add what you'd like to accept, in your own words; the guide moves through each one slowly.\n• Natural neural voice (Kokoro, on the Neural Engine) with soft voices to choose from; iOS voice as backup.\n• Talk back by voice or text, optionally even while the guide is speaking.\n• Fixed affirmations track, no AI needed.\n• Every session saved as audio with a timed transcript; the player follows along and tapping a line jumps there.\n• Private: no account, no cloud. The only network use is the optional one-time download of the model and voice. Optional Face ID lock.\n\nAfter installing: Settings › Model › Download recommended model, then Settings › Natural voice › Download.",
+      "iconURL": "https://raw.githubusercontent.com/shotnine/heartspace/main/Support/AppIcon.png",
+      "tintColor": "#6BD99E",
+      "category": "lifestyle",
+      "screenshots": [],
+      "versions": [],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSMicrophoneUsageDescription": "HeartSpace listens so you can talk with your guide. Audio never leaves your iPhone.",
+          "NSSpeechRecognitionUsageDescription": "HeartSpace turns your voice into text on-device so the guide can respond.",
+          "NSFaceIDUsageDescription": "HeartSpace can stay locked behind Face ID so your sessions stay private."
+        }
+      }
+    }
+  ],
+  "news": []
+}
