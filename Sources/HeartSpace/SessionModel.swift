@@ -17,6 +17,11 @@ final class SessionModel {
     /// True if the voice had to use the backup speech path last session.
     var usedVoiceFallback = false
     var active: Bool { phase != .idle }
+    /// Paused from the heart menu: the model, voice, listening and recording all wait.
+    private(set) var paused = false
+    /// What to keep when this session ends (start from the Settings defaults).
+    var saveAudio = true
+    var saveTranscript = true
 
     private let engine = LlamaEngine()
     private let audio = AudioService()
@@ -25,8 +30,8 @@ final class SessionModel {
     private var interruptText: String?
     /// You started talking while the guide was speaking.
     private var bargedIn = false
-    /// Timed transcript of the recording.
-    private var cues: [Cue] = []
+    /// Timed transcript: guide lines appear as they're spoken, yours when you finish talking.
+    private(set) var cues: [Cue] = []
 
     init() {
         audio.onTranscript = { [weak self] t in self?.heard = t }
@@ -39,15 +44,62 @@ final class SessionModel {
 
     // MARK: Control
 
-    func begin() {
-        guard !active else { return }
+    /// The live transcript, with consecutive lines from the same speaker joined.
+    var liveLines: [Cue] {
+        var out: [Cue] = []
+        for c in cues {
+            let text = c.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            if let last = out.last, last.role == c.role {
+                out[out.count - 1].text += " " + text
+            } else {
+                out.append(Cue(id: c.id, t: c.t, role: c.role, text: text))
+            }
+        }
+        return out
+    }
+
+    private func resetForNewSession() {
         error = nil
         lastSaved = nil
         cues = []
+        paused = false
+        saveAudio = store.saveAudio
+        saveTranscript = store.saveTranscripts
+    }
+
+    func begin() {
+        guard !active else { return }
+        resetForNewSession()
         loop = Task { await run() }
     }
 
+    func togglePause() { paused ? resume() : pause() }
+
+    func pause() {
+        guard active, !paused else { return }
+        paused = true
+        engine.setPaused(true)
+        audio.pause()
+    }
+
+    func resume() {
+        guard paused else { return }
+        paused = false
+        engine.setPaused(false)
+        audio.resume()
+    }
+
+    /// The transcript so far as a text file, for exporting mid-session.
+    func transcriptSoFar() -> URL? {
+        guard !cues.isEmpty else { return nil }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("HeartSpace transcript.txt")
+        try? Transcript.text(cues.sorted { $0.t < $1.t }).write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
     func end() {
+        if paused { paused = false; engine.setPaused(false) }
         loop?.cancel()
         loop = nil
         engine.cancel()
@@ -56,11 +108,11 @@ final class SessionModel {
         usedVoiceFallback = audio.usedFallback
         audio.stop()
         let cues = self.cues.sorted { $0.t < $1.t }
-        let saveText = store.saveTranscripts
+        let keepAudio = saveAudio, keepText = saveTranscript && !cues.isEmpty
         Task {
-            guard let url = await audio.endRecording() else { return }
-            lastSaved = url
-            if saveText { Transcript.save(cues, beside: url) }
+            guard let url = await audio.endRecording(keep: keepAudio) else { return }
+            if keepText { Transcript.save(cues, beside: url) }
+            lastSaved = keepAudio || keepText ? url : nil
         }
         phase = .idle
         UIApplication.shared.isIdleTimerDisabled = false
@@ -70,6 +122,7 @@ final class SessionModel {
     func send(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, active else { return }
+        resume()
         cues.append(Cue(t: audio.recordingTime, role: .you, text: t))
         interruptText = t
         engine.cancel()
@@ -80,9 +133,7 @@ final class SessionModel {
     /// Plays the fixed affirmation track (no model needed) and records it like a session.
     func playAffirmations() {
         guard !active else { return }
-        error = nil
-        lastSaved = nil
-        cues = []
+        resetForNewSession()
         loop = Task {
             phase = .loading
             guard await AudioService.requestPermissions() else {
@@ -115,6 +166,7 @@ final class SessionModel {
 
     func talkNow() {
         guard active else { return }
+        resume()
         engine.cancel()
         audio.stopSpeaking()
         interruptText = "" // empty: listen without a time limit
@@ -154,7 +206,7 @@ final class SessionModel {
         var quietTurns = 0
         while !Task.isCancelled {
             // iOS doesn't allow GPU work while locked, so wait to write more until the app is open again.
-            while UIApplication.shared.applicationState == .background, !Task.isCancelled {
+            while (paused || UIApplication.shared.applicationState == .background), !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(500))
             }
             await guideSpeaks()
@@ -197,6 +249,7 @@ final class SessionModel {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .milliseconds(150))
                     guard let self else { return }
+                    if self.paused { continue }
                     let words = self.audio.transcript.split(separator: " ").count
                     if words >= 2 {
                         self.bargedIn = true
@@ -257,10 +310,19 @@ final class SessionModel {
             heard = ""
             do { try audio.startListening() } catch { return "" }
         }
-        let started = Date()
+        var started = Date()
         let window = store.listenWindow
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(250))
+            if paused {
+                // Stop listening while paused, then start the turn over.
+                let soFar = audio.stopListening()
+                while paused, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(250)) }
+                if !soFar.isEmpty { return soFar.trimmingCharacters(in: .whitespacesAndNewlines) }
+                try? audio.startListening()
+                started = Date()
+                continue
+            }
             if let typed = interruptText, !typed.isEmpty { audio.stopListening(); return typed }
             if let last = audio.lastHeard {
                 if Date().timeIntervalSince(last) > store.endOfSpeechPause { break } // finished a thought

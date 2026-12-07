@@ -45,8 +45,10 @@ struct SettingsView: View {
                 }
                 Section {
                     Toggle("Lock with Face ID", isOn: $store.faceIDLock)
-                    Toggle("Save a text transcript with each session", isOn: $store.saveTranscripts)
-                } header: { Text("Privacy") } footer: {
+                    Toggle("Save audio by default", isOn: $store.saveAudio)
+                    Toggle("Save transcript by default", isOn: $store.saveTranscripts)
+                    Toggle("Show transcript while the guide speaks", isOn: $store.showLiveTranscript)
+                } header: { Text("Saving & privacy") } footer: {
                     Text("Everything stays on this iPhone: the model, your words, and recordings. HeartSpace connects to the internet only to download the AI model and the natural voice, when you ask it to. Your sessions never leave the phone, and its files are excluded from iCloud backup.")
                 }
             }
@@ -145,6 +147,7 @@ struct SettingsView: View {
             .onMove { store.desires.move(fromOffsets: $0, toOffset: $1) }
             HStack {
                 TextField("Add, in your own words", text: $newDesire, axis: .vertical)
+                    .lineLimit(2...6)
                 Button {
                     store.desires.append(newDesire)
                     newDesire = ""

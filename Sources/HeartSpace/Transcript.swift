@@ -9,8 +9,13 @@ enum Transcript {
         let enc = JSONEncoder()
         enc.outputFormatting = .prettyPrinted
         try? enc.encode(cues).write(to: jsonURL(for: audio), options: .atomic)
-        let text = cues.map { "[\(time($0.t))] \($0.role == .you ? "You" : "Guide"): \($0.text)" }.joined(separator: "\n\n")
-        try? text.write(to: textURL(for: audio), atomically: true, encoding: .utf8)
+        try? text(cues).write(to: textURL(for: audio), atomically: true, encoding: .utf8)
+    }
+
+    /// Readable transcript: one timestamped line per sentence.
+    static func text(_ cues: [Cue]) -> String {
+        cues.map { "[\(time($0.t))] \($0.role == .you ? "You" : "Guide"): \($0.text.trimmingCharacters(in: .whitespaces))" }
+            .joined(separator: "\n\n")
     }
 
     /// Timed cues if available; otherwise untimed lines from an older plain transcript.

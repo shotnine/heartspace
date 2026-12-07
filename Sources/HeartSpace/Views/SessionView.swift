@@ -4,18 +4,26 @@ struct SessionView: View {
     @Bindable var session: SessionModel
     @State private var showSettings = false
     @State private var showRecordings = false
-    @State private var showTranscript = true
+    @Bindable private var store = Store.shared
     @State private var typed = ""
+    @State private var showHeartMenu = false
+    @State private var exporting: [URL] = []
     @FocusState private var typing: Bool
+
+    private var showTranscript: Bool { store.showLiveTranscript }
 
     var body: some View {
         NavigationStack {
             ZStack {
                 Theme.background.ignoresSafeArea()
                 VStack(spacing: 0) {
-                    HeartOrb(phase: session.phase)
-                        .frame(height: showTranscript ? 200 : 380)
+                    HeartOrb(phase: session.phase, paused: session.paused)
+                        .frame(height: showTranscript ? (typing ? 110 : 180) : 380)
                         .padding(.top, 8)
+                        .contentShape(Rectangle())
+                        .onTapGesture { if session.active { showHeartMenu = true } }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityLabel(session.active ? "Session options" : "Heart")
                     Text(status).font(.callout).foregroundStyle(.secondary).padding(.bottom, 8)
                     if showTranscript { transcript } else { Spacer() }
                     controls
@@ -28,13 +36,32 @@ struct SessionView: View {
                     Button { showRecordings = true } label: { Image(systemName: "waveform") }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { withAnimation { showTranscript.toggle() } } label: {
+                    Button { withAnimation { store.showLiveTranscript.toggle() } } label: {
                         Image(systemName: showTranscript ? "text.bubble.fill" : "text.bubble")
                     }
-                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
-                        .disabled(session.active)
+                    if session.active {
+                        Menu {
+                            Toggle(isOn: $session.saveAudio) { Label("Save audio", systemImage: "waveform") }
+                            Toggle(isOn: $session.saveTranscript) { Label("Save transcript", systemImage: "text.alignleft") }
+                            Divider()
+                            Button { if let u = session.transcriptSoFar() { exporting = [u] } } label: {
+                                Label("Export transcript so far…", systemImage: "square.and.arrow.up")
+                            }
+                            .disabled(session.cues.isEmpty)
+                        } label: { Image(systemName: "ellipsis.circle") }
+                    } else {
+                        Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                    }
                 }
             }
+            .confirmationDialog("Session", isPresented: $showHeartMenu, titleVisibility: .hidden) {
+                Button(session.paused ? "Resume" : "Pause") { session.togglePause() }
+                Button("Talk now") { session.talkNow() }
+                Button("End session", role: .destructive) { session.end() }
+                Button("Cancel", role: .cancel) {}
+            }
+            .fileMover(isPresented: Binding(get: { !exporting.isEmpty }, set: { if !$0 { exporting = [] } }),
+                       files: exporting) { _ in exporting = [] }
             .sheet(isPresented: $showSettings) { SettingsView() }
             .sheet(isPresented: $showRecordings) { RecordingsView() }
             .alert("Something went wrong", isPresented: .constant(session.error != nil)) {
@@ -45,6 +72,7 @@ struct SessionView: View {
 
     private var status: String {
         switch session.phase {
+        case _ where session.paused: "Paused. Tap the heart to resume."
         case .idle: session.lastSaved == nil ? "Find a comfortable place. Headphones help."
             : session.usedVoiceFallback ? "Session saved. Backup voice was used, so parts of the guide may be missing from the recording."
             : "Session saved. Find it under the waveform icon."
@@ -59,41 +87,62 @@ struct SessionView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
-                    ForEach(session.visibleMessages) { m in
-                        Text(m.text.replacingOccurrences(of: "[pause]", with: "…"))
-                            .font(m.role == .user ? .body.italic() : .body)
-                            .foregroundStyle(m.role == .user ? Theme.warm : .primary.opacity(0.9))
-                            .frame(maxWidth: .infinity, alignment: m.role == .user ? .trailing : .leading)
-                            .id(m.id)
+                    // Lines appear as the guide speaks them, so reading keeps pace with the voice.
+                    ForEach(session.liveLines) { line in
+                        Text(line.text.replacingOccurrences(of: "[pause]", with: "…"))
+                            .font(line.role == .you ? .body.italic() : .body)
+                            .foregroundStyle(line.role == .you ? Theme.warm : .primary.opacity(0.9))
+                            .multilineTextAlignment(line.role == .you ? .trailing : .leading)
+                            .frame(maxWidth: .infinity, alignment: line.role == .you ? .trailing : .leading)
+                            .id(line.id)
                     }
+                    if session.phase == .listening, !session.heard.isEmpty {
+                        Text(session.heard)
+                            .font(.body.italic()).foregroundStyle(Theme.warm.opacity(0.6))
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .id("heard")
+                    }
+                    Color.clear.frame(height: 1).id("bottom")
                 }
                 .padding(.horizontal, 20)
             }
-            .onChange(of: session.visibleMessages.last?.text) {
-                if let id = session.visibleMessages.last?.id { withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
-            }
+            .onChange(of: session.liveLines.last?.text) { withAnimation { proxy.scrollTo("bottom", anchor: .bottom) } }
+            .onChange(of: session.heard) { proxy.scrollTo("bottom", anchor: .bottom) }
         }
     }
 
     private var controls: some View {
         VStack(spacing: 12) {
             if session.active {
-                HStack {
-                    TextField("Type to your guide", text: $typed)
-                        .textFieldStyle(.roundedBorder)
+                HStack(alignment: .bottom, spacing: 10) {
+                    TextField("Write to your guide…", text: $typed, axis: .vertical)
+                        .lineLimit(typing ? 5...12 : 2...6)
                         .focused($typing)
-                        .submitLabel(.send)
-                        .onSubmit { session.send(typed); typed = "" }
-                    Button {
-                        session.talkNow()
-                    } label: {
-                        Image(systemName: session.phase == .listening ? "mic.fill" : "mic")
-                            .font(.title2).frame(width: 44, height: 44)
+                        .padding(12)
+                        .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.12)))
+                    VStack(spacing: 8) {
+                        Button {
+                            session.send(typed)
+                            typed = ""
+                            typing = false
+                        } label: {
+                            Image(systemName: "arrow.up.circle.fill").font(.system(size: 34))
+                        }
+                        .disabled(typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .tint(Theme.heart)
+                        Button {
+                            session.talkNow()
+                        } label: {
+                            Image(systemName: session.phase == .listening ? "mic.fill" : "mic")
+                                .font(.title2).frame(width: 34, height: 34)
+                        }
+                        .tint(Theme.warm)
                     }
-                    .tint(Theme.warm)
                 }
                 Button(role: .destructive) { session.end() } label: {
-                    Text("End & save session").frame(maxWidth: .infinity).padding(.vertical, 6)
+                    Text(session.saveAudio || session.saveTranscript ? "End & save session" : "End session")
+                        .frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 .buttonStyle(.bordered)
             } else {
@@ -121,6 +170,7 @@ struct SessionView: View {
 /// A soft glowing heart light that breathes slowly.
 struct HeartOrb: View {
     var phase: SessionModel.Phase
+    var paused = false
     @State private var breathe = false
 
     var body: some View {
@@ -131,11 +181,15 @@ struct HeartOrb: View {
                                          center: .center, startRadius: 4, endRadius: 140))
                     .scaleEffect(breathe ? 1.0 + Double(i) * 0.18 : 0.72 + Double(i) * 0.1)
             }
-            Image(systemName: "heart.fill")
+            Image(systemName: paused ? "pause.fill" : "heart.fill")
                 .font(.system(size: 44))
                 .foregroundStyle(color.opacity(0.9))
                 .scaleEffect(breathe ? 1.08 : 0.94)
+                .contentTransition(.symbolEffect(.replace))
         }
+        .saturation(paused ? 0.2 : 1)
+        .opacity(paused ? 0.6 : 1)
+        .animation(.easeInOut(duration: 0.4), value: paused)
         .onAppear {
             // About 5 seconds in, 5 seconds out.
             withAnimation(.easeInOut(duration: 5).repeatForever(autoreverses: true)) { breathe = true }

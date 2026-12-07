@@ -1,39 +1,62 @@
 import AVFoundation
 import SwiftUI
 
-/// Saved sessions. They also appear in the Files app under On My iPhone › HeartSpace › Sessions,
-/// each with its transcript (.txt) beside it.
+/// Saved sessions: audio, transcript, or both. They also appear in the Files app under
+/// On My iPhone › HeartSpace › Sessions.
 struct RecordingsView: View {
+    /// One saved session, named after its audio file even when only the transcript was kept.
+    struct Item: Hashable {
+        let url: URL
+        let hasAudio: Bool
+        let hasTranscript: Bool
+        var title: String { url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "HeartSpace ", with: "") }
+    }
+
     @Environment(\.dismiss) private var dismiss
-    @State private var files: [URL] = []
+    @State private var items: [Item] = []
     @State private var exporting: [URL] = []
 
     var body: some View {
         NavigationStack {
             List {
-                if files.isEmpty {
+                if items.isEmpty {
                     Text("No sessions yet.").foregroundStyle(.secondary)
                 }
-                ForEach(files, id: \.self) { url in
-                    NavigationLink(value: url) {
+                ForEach(items, id: \.self) { item in
+                    NavigationLink(value: item.url) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "HeartSpace ", with: ""))
-                            HStack(spacing: 8) {
-                                Text(duration(url))
-                                if hasTranscript(url) { Label("Transcript", systemImage: "text.alignleft").labelStyle(.titleAndIcon) }
+                            Text(item.title)
+                            HStack(spacing: 10) {
+                                if item.hasAudio { Label(duration(item.url), systemImage: "waveform") }
+                                if item.hasTranscript { Label("Transcript", systemImage: "text.alignleft") }
                             }
                             .font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     .contextMenu {
-                        Button { exporting = copiesForExport(url) } label: { Label("Save audio + transcript to Files…", systemImage: "folder") }
-                        Button(role: .destructive) { delete(url) } label: { Label("Delete", systemImage: "trash") }
+                        if item.hasAudio, item.hasTranscript {
+                            Button { exporting = copies([item.url, Transcript.textURL(for: item.url)]) } label: {
+                                Label("Save audio + transcript to Files…", systemImage: "folder")
+                            }
+                        }
+                        if item.hasAudio {
+                            Button { exporting = copies([item.url]) } label: { Label("Save audio to Files…", systemImage: "waveform") }
+                        }
+                        if item.hasTranscript {
+                            Button { exporting = copies([Transcript.textURL(for: item.url)]) } label: {
+                                Label("Export transcript…", systemImage: "text.alignleft")
+                            }
+                        }
+                        Button(role: .destructive) { delete(item) } label: { Label("Delete", systemImage: "trash") }
                     }
                     .swipeActions(edge: .leading) {
-                        Button { exporting = copiesForExport(url) } label: { Label("Save", systemImage: "folder") }.tint(Theme.heart)
+                        Button { exporting = copies([item.url, Transcript.textURL(for: item.url)]) } label: {
+                            Label("Save", systemImage: "folder")
+                        }
+                        .tint(Theme.heart)
                     }
                 }
-                .onDelete { $0.map { files[$0] }.forEach(delete) }
+                .onDelete { $0.map { items[$0] }.forEach(delete) }
             }
             .navigationDestination(for: URL.self) { PlayerView(url: $0) }
             .navigationTitle("Sessions")
@@ -46,23 +69,27 @@ struct RecordingsView: View {
 
     private func reload() {
         let all = (try? FileManager.default.contentsOfDirectory(at: Store.sessionsDir, includingPropertiesForKeys: nil)) ?? []
-        files = all.filter { $0.pathExtension == "m4a" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
+        let bases = Set(all.filter { ["m4a", "txt", "json"].contains($0.pathExtension) }.map { $0.deletingPathExtension() })
+        let fm = FileManager.default
+        items = bases.map { base in
+            let audio = base.appendingPathExtension("m4a")
+            return Item(url: audio,
+                        hasAudio: fm.fileExists(atPath: audio.path),
+                        hasTranscript: fm.fileExists(atPath: Transcript.textURL(for: audio).path))
+        }
+        .sorted { $0.url.lastPathComponent > $1.url.lastPathComponent }
     }
 
-    private func hasTranscript(_ url: URL) -> Bool {
-        FileManager.default.fileExists(atPath: Transcript.textURL(for: url).path)
-    }
-
-    private func delete(_ url: URL) {
-        for u in [url, Transcript.textURL(for: url), Transcript.jsonURL(for: url)] {
+    private func delete(_ item: Item) {
+        for u in [item.url, Transcript.textURL(for: item.url), Transcript.jsonURL(for: item.url)] {
             try? FileManager.default.removeItem(at: u)
         }
         reload()
     }
 
-    /// fileMover moves its files, so hand it temporary copies of the audio and transcript.
-    private func copiesForExport(_ url: URL) -> [URL] {
-        [url, Transcript.textURL(for: url)].compactMap { src in
+    /// fileMover moves its files, so hand it temporary copies.
+    private func copies(_ urls: [URL]) -> [URL] {
+        urls.compactMap { src in
             guard FileManager.default.fileExists(atPath: src.path) else { return nil }
             let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(src.lastPathComponent)
             try? FileManager.default.removeItem(at: tmp)

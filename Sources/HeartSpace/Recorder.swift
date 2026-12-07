@@ -47,12 +47,19 @@ final class Recorder: @unchecked Sendable {
     private var mic: [Float] = []
     private var frames: Int64 = 0
     private var micOn = false
+    private var isPaused = false
     private let outConv = StreamConverter()
     private let micConv = StreamConverter()
 
     var micEnabled: Bool {
         get { lock.lock(); defer { lock.unlock() }; return micOn }
         set { lock.lock(); micOn = newValue; if !newValue { mic.removeAll() }; lock.unlock() }
+    }
+
+    /// While paused nothing is written, so the recording (and its clock) skips the pause.
+    var paused: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return isPaused }
+        set { lock.lock(); isPaused = newValue; mic.removeAll(); lock.unlock() }
     }
 
     /// Seconds recorded so far: the position in the recording right now.
@@ -75,6 +82,9 @@ final class Recorder: @unchecked Sendable {
         lock.lock(); file = f; self.url = url; frames = 0; mic.removeAll(); lock.unlock()
     }
 
+    /// Where the recording is being written, if recording.
+    var currentURL: URL? { lock.lock(); defer { lock.unlock() }; return url }
+
     /// Closes the CAF and returns its URL.
     func end() -> URL? {
         lock.lock(); defer { lock.unlock() }
@@ -86,7 +96,7 @@ final class Recorder: @unchecked Sendable {
 
     /// Microphone audio (from the input tap).
     func micInput(_ b: AVAudioPCMBuffer) {
-        guard micEnabled, let c = micConv.convert(b), let p = c.floatChannelData?[0] else { return }
+        guard micEnabled, !paused, let c = micConv.convert(b), let p = c.floatChannelData?[0] else { return }
         lock.lock()
         mic.append(contentsOf: UnsafeBufferPointer(start: p, count: Int(c.frameLength)))
         if mic.count > 24_000 { mic.removeFirst(mic.count - 24_000) } // keep at most 1 s of lag
@@ -95,7 +105,7 @@ final class Recorder: @unchecked Sendable {
 
     /// What's being played (from the main mixer tap). Drives the recording clock.
     func outputInput(_ b: AVAudioPCMBuffer) {
-        guard isRecording, let c = outConv.convert(b), let p = c.floatChannelData?[0] else { return }
+        guard isRecording, !paused, let c = outConv.convert(b), let p = c.floatChannelData?[0] else { return }
         let n = Int(c.frameLength)
         lock.lock()
         let take = min(n, mic.count)

@@ -23,6 +23,9 @@ final class Store {
     var temperature: Double { didSet { d.set(temperature, forKey: "temperature") } }
     var faceIDLock: Bool { didSet { d.set(faceIDLock, forKey: "faceIDLock") } }
     var saveTranscripts: Bool { didSet { d.set(saveTranscripts, forKey: "saveTranscripts") } }
+    var saveAudio: Bool { didSet { d.set(saveAudio, forKey: "saveAudio") } }
+    /// Show the transcript on the session screen as the guide speaks.
+    var showLiveTranscript: Bool { didSet { d.set(showLiveTranscript, forKey: "showLiveTranscript") } }
     /// Keep listening while the guide speaks (uses echo cancellation); talking interrupts it.
     var listenWhileSpeaking: Bool { didSet { d.set(listenWhileSpeaking, forKey: "listenWhileSpeaking") } }
     /// How long a pause means you've finished speaking.
@@ -33,7 +36,7 @@ final class Store {
     private init() {
         d.register(defaults: [
             "rate": 0.42, "useNeural": true, "neuralVoice": "af_heart", "neuralSpeed": 0.85, "pitch": 0.92, "pauseSeconds": 3.0, "listenWindow": 6.0,
-            "temperature": 0.75, "faceIDLock": false, "saveTranscripts": true, "listenWhileSpeaking": false, "endOfSpeechPause": 2.0, "depth": 3,
+            "temperature": 0.75, "faceIDLock": false, "saveTranscripts": true, "saveAudio": true, "showLiveTranscript": true, "listenWhileSpeaking": false, "endOfSpeechPause": 2.0, "depth": 3,
         ])
         desires = d.data(forKey: "desires").flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
         guideTemplate = d.string(forKey: "guideTemplate") ?? Prompts.defaultGuide
@@ -49,6 +52,8 @@ final class Store {
         temperature = d.double(forKey: "temperature")
         faceIDLock = d.bool(forKey: "faceIDLock")
         saveTranscripts = d.bool(forKey: "saveTranscripts")
+        saveAudio = d.bool(forKey: "saveAudio")
+        showLiveTranscript = d.bool(forKey: "showLiveTranscript")
         listenWhileSpeaking = d.bool(forKey: "listenWhileSpeaking")
         endOfSpeechPause = d.double(forKey: "endOfSpeechPause")
         depth = d.integer(forKey: "depth")

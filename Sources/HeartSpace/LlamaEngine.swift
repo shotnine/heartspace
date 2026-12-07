@@ -35,6 +35,8 @@ actor LlamaEngine {
     private(set) var loadedPath: String?
     /// Checked between tokens; settable while a reply is running (the actor is busy then).
     private let cancelFlag = OSAllocatedUnfairLock(initialState: false)
+    /// While set, generation waits between tokens.
+    private let pauseFlag = OSAllocatedUnfairLock(initialState: false)
 
     static let contextSize: UInt32 = 4096
 
@@ -71,6 +73,11 @@ actor LlamaEngine {
     }
 
     nonisolated func cancel() { cancelFlag.withLock { $0 = true } }
+    nonisolated func setPaused(_ p: Bool) { pauseFlag.withLock { $0 = p } }
+
+    private func waitWhilePaused() {
+        while pauseFlag.withLock({ $0 }), !cancelFlag.withLock({ $0 }) { usleep(50_000) }
+    }
 
     /// Streams the assistant's reply piece by piece.
     func reply(to messages: [ChatMessage], temperature: Float, onPiece: @Sendable (String) -> Void) throws {
@@ -115,6 +122,7 @@ actor LlamaEngine {
         var bytes: [CChar] = []
         let maxNew = 600
         for _ in 0..<maxNew {
+            waitWhilePaused()
             if cancelFlag.withLock({ $0 }) { break }
             let tok = llama_sampler_sample(sampler, ctx, -1)
             if llama_vocab_is_eog(vocab, tok) { break }

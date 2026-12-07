@@ -30,6 +30,22 @@ final class Playback {
         player?.delegate = obs
     }
 
+    var hasAudio: Bool { player != nil }
+
+    /// A copy of the transcript as a .txt in the temp folder, for exporting.
+    func transcriptFile() -> URL? {
+        guard !cues.isEmpty else { return nil }
+        let name = url.deletingPathExtension().lastPathComponent + " transcript.txt"
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        let text = timed ? Transcript.text(cues)
+            : cues.map { ($0.role == .you ? "You: " : "Guide: ") + $0.text }.joined(separator: "\n\n")
+        return (try? text.write(to: tmp, atomically: true, encoding: .utf8)) != nil ? tmp : nil
+    }
+
+    var plainText: String {
+        timed ? Transcript.text(cues) : cues.map { ($0.role == .you ? "You: " : "Guide: ") + $0.text }.joined(separator: "\n\n")
+    }
+
     var title: String { url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "HeartSpace ", with: "") }
 
     /// Index of the line being heard now.
@@ -148,6 +164,7 @@ struct PlayerView: View {
     @State private var follow = true
     @State private var scrubbing = false
     @State private var scrubValue: Double = 0
+    @State private var exporting: [URL] = []
 
     init(url: URL) { _playback = State(initialValue: Playback(url: url)) }
 
@@ -156,19 +173,30 @@ struct PlayerView: View {
             Theme.background.ignoresSafeArea()
             VStack(spacing: 0) {
                 transcript
-                controls
+                if playback.hasAudio { controls }
             }
         }
         .navigationTitle(playback.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if playback.timed {
+            if playback.timed, playback.hasAudio {
                 Button { follow.toggle() } label: {
                     Image(systemName: follow ? "text.line.first.and.arrowtriangle.forward" : "text.alignleft")
                 }
                 .accessibilityLabel(follow ? "Following audio" : "Not following audio")
             }
+            Menu {
+                Button { if let u = playback.transcriptFile() { exporting = [u] } } label: {
+                    Label("Export transcript…", systemImage: "square.and.arrow.up")
+                }
+                Button { UIPasteboard.general.string = playback.plainText } label: {
+                    Label("Copy transcript", systemImage: "doc.on.doc")
+                }
+            } label: { Image(systemName: "ellipsis.circle") }
+            .disabled(playback.cues.isEmpty)
         }
+        .fileMover(isPresented: Binding(get: { !exporting.isEmpty }, set: { if !$0 { exporting = [] } }),
+                   files: exporting) { _ in exporting = [] }
         .onDisappear { playback.stop() }
     }
 
@@ -182,7 +210,7 @@ struct PlayerView: View {
                     ForEach(Array(playback.cues.enumerated()), id: \.element.id) { i, cue in
                         line(cue, active: i == playback.currentIndex)
                             .id(cue.id)
-                            .onTapGesture { if playback.timed { playback.jump(to: cue); follow = true } }
+                            .onTapGesture { if playback.timed, playback.hasAudio { playback.jump(to: cue); follow = true } }
                     }
                 }
                 .padding(.horizontal, 20)

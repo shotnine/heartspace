@@ -27,6 +27,7 @@ final class AudioService: NSObject {
 
     /// Use the iPhone's echo cancellation so you can talk while the guide is speaking.
     var listenWhileSpeaking = false
+    private(set) var isPaused = false
 
     // Speech queue
     private var queue: [String] = []
@@ -73,7 +74,7 @@ final class AudioService: NSObject {
         connectPlayer()
         installTaps()
         try? engine.start()
-        player.play()
+        if !isPaused { player.play() }
     }
 
     /// The input tap feeds speech recognition and the recording; the mixer tap records what's played.
@@ -130,6 +131,8 @@ final class AudioService: NSObject {
 
     func stop() {
         running = false
+        isPaused = false
+        recorder.paused = false
         stopSpeaking()
         stopListening()
         engine.inputNode.removeTap(onBus: 0)
@@ -146,10 +149,35 @@ final class AudioService: NSObject {
     /// Position in the recording right now, in seconds.
     var recordingTime: Double { recorder.seconds }
 
-    /// Closes the recording and converts it to m4a. Returns the m4a's URL.
-    func endRecording() async -> URL? {
+    /// Closes the recording. Keeps it as m4a, or deletes it if `keep` is false.
+    /// Returns the session's m4a URL either way (transcripts are named after it).
+    func endRecording(keep: Bool) async -> URL? {
         guard let caf = recorder.end() else { return nil }
+        let m4a = caf.deletingPathExtension().appendingPathExtension("m4a")
+        guard keep else {
+            try? FileManager.default.removeItem(at: caf)
+            return m4a
+        }
         return await Task.detached { Self.finalize(caf) }.value
+    }
+
+    // MARK: Pause
+
+    func pause() {
+        guard !isPaused else { return }
+        isPaused = true
+        recorder.paused = true
+        player.pause()
+        directSynth.pauseSpeaking(at: .word)
+    }
+
+    func resume() {
+        guard isPaused else { return }
+        isPaused = false
+        recorder.paused = false
+        if !engine.isRunning { try? engine.start() }
+        player.play()
+        directSynth.continueSpeaking()
     }
 
     /// Converts a session CAF to a compact m4a and removes the CAF.
@@ -213,7 +241,7 @@ final class AudioService: NSObject {
         directDone = nil
         pending.removeAll()
         player.stop()
-        player.play()
+        if !isPaused { player.play() }
         resumeWaiters()
     }
 
@@ -267,7 +295,7 @@ final class AudioService: NSObject {
     }
 
     private func speak(_ text: String) async {
-        if !engine.isRunning { try? engine.start(); player.play() }
+        if !engine.isRunning { try? engine.start(); if !isPaused { player.play() } }
         let frames = await render(text)
         if Task.isCancelled { return }
         if frames == 0 {
@@ -321,6 +349,7 @@ final class AudioService: NSObject {
     private func speakDirect(_ text: String) async {
         let u = makeUtterance(text)
         u.postUtteranceDelay = 0.35
+        onSegment?(text, recordingTime)
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
             directDone = c
             directSynth.speak(u)
@@ -329,7 +358,7 @@ final class AudioService: NSObject {
 
     /// Returns false if the natural voice failed, so the caller can fall back.
     private func speakNeural(_ text: String, voice: String) async -> Bool {
-        if !engine.isRunning { try? engine.start(); player.play() }
+        if !engine.isRunning { try? engine.start(); if !isPaused { player.play() } }
         guard let samples = try? await NeuralVoice.shared.synthesize(text, voice: voice, speed: neuralSpeed),
               !samples.isEmpty, !Task.isCancelled else { return false }
         let buf = AVAudioPCMBuffer(pcmFormat: Self.format, frameCapacity: AVAudioFrameCount(samples.count))!
@@ -344,7 +373,7 @@ final class AudioService: NSObject {
 
     /// Plays a buffer without waiting for it. A label marks the start of a spoken sentence.
     private func schedule(_ b: AVAudioPCMBuffer, label: String?, done: (() -> Void)? = nil) {
-        if !engine.isRunning { try? engine.start(); player.play() }
+        if !engine.isRunning { try? engine.start(); if !isPaused { player.play() } }
         let gen = generation
         pending.append(label)
         if pending.count == 1, let label { onSegment?(label, recordingTime) }
